@@ -1,6 +1,6 @@
 # native：IKE SA 满 8 小时后会话中断
 
-状态（2026-12-30）：代码与补丁已写，**网关是否接受提前重新握手尚未实测**。实测结果补在文末。
+状态（2026-12-30）：短寿命实测通过，网关接受提前重新握手。**真实的 8 小时还没有观察过。** 结果在文末。
 
 ## 现象
 
@@ -16,14 +16,22 @@ Portal 下发的 IKE 寿命是 28800 秒（`list-sas` 的 `established + rekey-t
 
 ## 原因
 
-旧参数是 `rekey_time = 寿命`、`over_time = 0`。strongSwan 在 `rekey_time` 更换 IKE SA，在
-`rekey_time + over_time` 删除旧的（`ike_sa.c` 的 `set_state`），两个任务排在同一秒，由不同的工作线程抢同一个 SA。
-删除先抢到时，CHILD 和 IKE SA 都被删掉，更换任务找不到 SA，直接结束，新的 Main Mode 根本没有开始。
+**网关在寿命到期前约 1 秒主动删除 IKE SA，而 CLI 到那时还没有开始更换。**
 
-这两次断线就是这种情况（或者网关先发来了 DELETE，现有记录分不开）：charon 的 IKE 编号在创建对象时递增，
-握手失败也占号。同一个 charon 进程里有四次 `route add`，第四个会话的 IKE 编号正好是 4，
-CHILD 编号 23 也正好等于四个会话按每 3300 秒换一次算出的 9 + 9 + 1 + 4。如果到期时建过新的 IKE SA，编号至少是 6。
-所以这两次断线**不能**说明网关是否接受重新握手。
+旧参数是 `rekey_time = 寿命`、`over_time = 0`：strongSwan 在满 28800 秒的那一秒才开始更换，也在同一秒删除旧的。
+旧 charon 日志（只摘事件，2026-12-30 安装测试版之前保存）里，两次断线的顺序相同：
+
+```
+received DELETE for ESP CHILD_SA
+received DELETE for IKE_SA powervpn-thu21-4f350923[1]
+deleting IKE_SA powervpn-thu21-4f350923[1]
+initiating Main Mode IKE_SA powervpn-thu21-5772bc4a[2]     ← 下一次 run 新建的会话
+```
+
+中间没有 `reauthenticating IKE_SA`，也没有第二次 Main Mode。网关按协商的寿命计时，不是固定的 8 小时：
+实测会话的寿命是 300 秒，网关在第 299 秒发来 DELETE。
+
+所以更换必须早于寿命开始，只调 `over_time` 没有用。
 
 ### 只留出交接时间还不够（源码可证，未复现）
 
@@ -79,3 +87,18 @@ child SA 在 Main Mode 完成之前就已经移走，所以失败时旧 IKE SA �
 
 短寿命测试不能证明 Portal 会话在真实的 8 小时处仍然有效。还需要一次正式会话超过 8 小时 20 分钟
 （28680 秒重新握手、28800 秒删除旧 SA、约 29700 秒 child rekey、约 30000 秒旧 child 到期）。
+
+## 2026-12-30 实测（thu21，IKE 寿命 300 秒）
+
+全部 12 项检查通过：
+
+| 秒 | 观察到的状态 |
+|---|---|
+| 180 | IKE 1 → 2，同一秒内建立，child 1 随之移交 |
+| 299 | 网关发来 IKE 1 的 DELETE；会话不受影响 |
+| 330 | 只有 IKE 2 时 child 1 → 2 |
+| 360 / 480 | IKE 2 → 3 / IKE 2 消失 |
+
+- 同一条 ssh 连接全程没断，515 行输出，最大间隔 1.4 秒（正常约 1 秒）。
+- 目标路由始终在 utun5；清理后 utun 消失，Portal 登出前会话仍有效，登出核对通过。
+- 之后用 0.3.0 的 CLI 建立正式会话，charon 记录为 28680 秒重新握手、寿命 28800 秒；已安装的 0.2.2 CLI 能复用这个会话。
