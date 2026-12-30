@@ -244,6 +244,9 @@ struct NativeTrial {
       await executeVendorQMCapture()
       return
     }
+    if args.count == 2, args[0] == "--ike-rekey-probe" {
+      exit(await executeIKERekeyProbe(targetKey: args[1]))
+    }
     if args == ["--offline-cancel-probe"] {
       report("offline_cancel_ready", true)
       let result = await BoundedCommandRunner().run(

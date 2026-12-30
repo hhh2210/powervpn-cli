@@ -25,6 +25,13 @@
     "scope": "kernel-pfroute on macOS: rebuild a cached interface when its index is reused under another name, drop departed and same-name stale entries, resynchronize the TUN device once before add_ip() gives up",
     "evidence": "docs/evidence/native-vip-stale-interface-cache.md"
   },
+  "reauthPatch": {
+    "sequence": 6,
+    "path": "0006-ikev1-hand-the-virtual-ips-over-during-reauthentication.patch",
+    "sha256": "dc16b5f1386c809fa5a58493f82bdec0371e655961ebf0ce00490af564895025",
+    "scope": "ikev1: move the installed virtual IPs to the new IKE SA together with the CHILD SAs, so a reauthentication keeps the TUN device and the routes on it",
+    "evidence": "docs/evidence/native-ike-rekey.md"
+  },
   "runtimeSettings": {
     "charon.leadsec_new_client_vid": "yes (required: without it the gateway never returns ESP for the virtual IP)"
   },

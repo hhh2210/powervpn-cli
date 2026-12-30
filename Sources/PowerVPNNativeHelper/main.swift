@@ -536,6 +536,7 @@ func serveControl(_ helper: Helper, owner: uid_t) {
           ok: true, charonRunning: helper.charonRunning, routes: helper.routeHosts,
           capabilities: [
             NativeHelperResponse.logTailCapability, NativeHelperResponse.restartCharonCapability,
+            NativeHelperResponse.ikeReauthCapability,
           ])
       case .logTail:
         response = NativeHelperResponse(
