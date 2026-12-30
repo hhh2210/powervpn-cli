@@ -74,6 +74,10 @@ else
 	ditto --noacl --noextattr --noqtn "$runtime" "$new_home/runtime"
 	runtime_source="runtime-directory $runtime"
 fi
+# This helper announces that sessions survive an IKE reauthentication, which
+# only a charon with patch 0006 can do.
+grep -q ' 0006-' "$new_home/runtime/share/powervpn-patches.txt" 2>/dev/null ||
+	fail "the runtime was built without strongSwan patch 0006 (run scripts/native/build_runtime.sh again)"
 # What this install was made from; `powervpn native status` and doctor compare
 # it with the Homebrew keg to tell whether an upgrade needs a reinstall.
 printf 'installer %s\nhelper %s\n%s\n' "$(sha256 "$0")" \
