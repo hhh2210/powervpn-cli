@@ -71,6 +71,34 @@ import Testing
     }
   }
 
+  @Test func overlapStartsReauthenticationEarlyAndKeepsTheProposedLifetime() throws {
+    func ikeTimers(overlap: Bool) throws -> [String: String] {
+      var found: [String: String] = [:]
+      try NativeTrialMaterial.withRequests(
+        snapshot: snapshot(), target: "198.51.100.7", connectionName: "synthetic",
+        ikeOverlap: overlap
+      ) { _, conn in
+        guard case .section(_, let fields) = conn.elements[0] else { return }
+        for case .keyValue(let key, let value) in fields {
+          found[key] = String(decoding: value, as: UTF8.self)
+        }
+      }
+      return found
+    }
+    let old = try ikeTimers(overlap: false)
+    #expect(old["rekey_time"] == "3600" && old["over_time"] == "0")
+    // reauth_time + over_time is what Main Mode proposes to the gateway.
+    let new = try ikeTimers(overlap: true)
+    #expect(new["reauth_time"] == "3480" && new["over_time"] == "120")
+    #expect(new["rekey_time"] == "0" && new["rand_time"] == "0")
+  }
+
+  @Test func shortLifetimesKeepTheOldTimers() {
+    #expect(NativeIKETimers(lifetime: 28_800, overlap: true).reauth == 28_680)
+    #expect(NativeIKETimers(lifetime: 300, overlap: true).over == 120)
+    #expect(NativeIKETimers(lifetime: 299, overlap: true) == .init(lifetime: 299, overlap: false))
+  }
+
   @Test func rejectsTargetOutsideSelectedResourceBeforeCallback() throws {
     var called = false
     #expect(throws: NativeTrialMaterial.Failure.self) {

@@ -236,7 +236,8 @@ package final class NativeTunnel: @unchecked Sendable {
     targetKey: String,
     vici: String = NativeHelperPaths.vici,
     helper: String = NativeHelperPaths.control,
-    attemptLog: NativeRotatingLog? = NativeAttemptLog.standard()
+    attemptLog: NativeRotatingLog? = NativeAttemptLog.standard(),
+    rekeyProbe: NativeRekeyProbeTimers? = nil
   ) async -> Result<NativeTunnel, NativeTunnelOpenFailure> {
     let trail = NativeAttemptLog(attemptLog)
     let backend = await onBlockingThread { probeBackend(helper: helper) }
@@ -276,7 +277,8 @@ package final class NativeTunnel: @unchecked Sendable {
         vici: vici, helper: helper, helperCapabilities: backend.capabilities, trail: trail)
       let current = attempt
       let outcome = await onBlockingThread {
-        tunnel.establish(target: target, trail: trail, attempt: current)
+        tunnel.establish(
+          target: target, trail: trail, attempt: current, rekeyProbe: rekeyProbe)
       }
       if outcome == nil, !Task.isCancelled {
         trail.record("attempt=\(attempt) established")
@@ -387,7 +389,8 @@ package final class NativeTunnel: @unchecked Sendable {
   }
 
   private func establish(
-    target: PowerVPNTargetConfiguration, trail: NativeAttemptLog, attempt: Int
+    target: PowerVPNTargetConfiguration, trail: NativeAttemptLog, attempt: Int,
+    rekeyProbe: NativeRekeyProbeTimers?
   ) -> EstablishFailure? {
     let attemptStart = Date()
     guard let session = try? VICISession(socketPath: vici, timeoutMilliseconds: 25_000) else {
@@ -404,7 +407,9 @@ package final class NativeTunnel: @unchecked Sendable {
     }
     do {
       try NativeTrialPortalBridge.withRequests(
-        snapshot: lease.snapshot, target: target, name: name, includePrivateRule: true
+        snapshot: lease.snapshot, target: target, name: name, includePrivateRule: true,
+        ikeOverlap: helperCapabilities.contains(NativeHelperResponse.ikeReauthCapability),
+        rekeyProbe: rekeyProbe
       ) { shared, connection in
         // A timeout after sending a request can still have mutated charon.
         mutationRequested = true

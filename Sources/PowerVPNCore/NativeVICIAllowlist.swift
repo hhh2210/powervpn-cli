@@ -83,10 +83,12 @@ public enum NativeVICIAllowlist {
         lists: ["remote_addrs", "proposals"], sections: ["local", "remote", "children"]),
       value(fields, "version") == "1", value(fields, "aggressive") == "no",
       value(fields, "local_port") == "50020", value(fields, "encap") == "yes",
-      value(fields, "keyingtries") == "1", value(fields, "reauth_time") == "0",
-      value(fields, "rand_time") == "0", value(fields, "over_time") == "0",
+      value(fields, "keyingtries") == "1",
+      value(fields, "rand_time") == "0",
       let port = value(fields, "remote_port").flatMap(Int.init), (1...65535).contains(port),
-      let lifetime = value(fields, "rekey_time").flatMap(UInt32.init), lifetime > 0,
+      let rekey = seconds(fields, "rekey_time"), let reauth = seconds(fields, "reauth_time"),
+      let over = seconds(fields, "over_time"),
+      NativeIKETimers.permits(rekey: rekey, reauth: reauth, over: over),
       let addresses = list(fields, "remote_addrs"), addresses.count == 1,
       let address = parseStrictIPv4(String(decoding: addresses[0], as: UTF8.self)),
       nativeRoutableHost(address),
@@ -106,6 +108,15 @@ public enum NativeVICIAllowlist {
       && value(child, "rand_time") == "0"
       && ["0", "1"].contains(value(child, "leadsec_proposal_number") ?? "")
       && list(child, "remote_ts") == [Data("0.0.0.0/0".utf8)]
+  }
+
+  /// charon reads a leading zero as octal, so only the canonical spelling means
+  /// the same number on both sides.
+  private static func seconds(_ fields: [VICIElement], _ key: String) -> UInt32? {
+    guard let text = value(fields, key), let number = UInt32(text), String(number) == text else {
+      return nil
+    }
+    return number
   }
 
   private static func permitsAuth(_ fields: [VICIElement]?) -> Bool {

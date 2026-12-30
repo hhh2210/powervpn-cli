@@ -79,6 +79,9 @@ public struct NativeHelperResponse: Codable, Equatable, Sendable {
 
   public static let logTailCapability = "log-tail"
   public static let restartCharonCapability = "restart-charon"
+  /// The broker accepts an IKE overlap and the installed charon keeps the utun
+  /// across a reauthentication (patch 0006).
+  public static let ikeReauthCapability = "ike-reauth"
 
   public init(
     ok: Bool, error: String? = nil, charonRunning: Bool? = nil,

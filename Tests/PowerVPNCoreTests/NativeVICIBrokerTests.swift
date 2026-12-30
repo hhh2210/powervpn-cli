@@ -39,6 +39,46 @@ import Testing
     }
   }
 
+  @Test func acceptsOnlyTheTwoIKETimerShapesTheProductEmits() throws {
+    try NativeTrialMaterial.withRequests(
+      snapshot: NativeTrialMaterialTests().snapshot(gateway: "192.0.2.1"),
+      target: "198.51.100.7", connectionName: "powervpn-test-1234", includePrivateRule: true,
+      ikeOverlap: true
+    ) { _, connection in
+      guard case .section(let name, let fields) = connection.elements[0] else {
+        Issue.record("missing generated connection")
+        return
+      }
+      func permitted(_ timers: [String]) throws -> Bool {
+        let values = Dictionary(
+          uniqueKeysWithValues: zip(["rekey_time", "reauth_time", "over_time"], timers))
+        let changed = fields.map { element -> VICIElement in
+          guard case .keyValue(let key, _) = element, let value = values[key] else {
+            return element
+          }
+          return .keyValue(key, value)
+        }
+        return NativeVICIAllowlist.permits(
+          try request("load-conn", [.section(name: name, elements: changed)]))
+      }
+      let generated = try request("load-conn", connection.elements)
+      #expect(NativeVICIAllowlist.permits(generated))
+      let overlapping = try permitted(["0", "28680", "120"])
+      let withoutOverlap = try permitted(["28800", "0", "0"])
+      #expect(overlapping && withoutOverlap)
+      let refused = [
+        ["0", "0", "0"], ["0", "0", "120"], ["0", "179", "120"], ["0", "28680", "119"],
+        ["0", "28680", "0"], ["0", "28680", "86400"], ["28680", "0", "120"],
+        ["28680", "28680", "120"], ["0", "28680", ""], ["0", "28680", "-1"],
+        ["0", "28680", "0120"], ["0", "4294967295", "120"],
+      ]
+      for timers in refused {
+        let accepted = try permitted(timers)
+        #expect(!accepted, "\(timers)")
+      }
+    }
+  }
+
   @Test func rejectsUnsupportedOperationsAndMalformedFrames() throws {
     for command in [
       "load-token", "load-key", "load-cert", "reload-settings", "clear-creds", "anything",

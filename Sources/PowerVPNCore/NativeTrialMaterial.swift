@@ -56,6 +56,8 @@ package enum NativeTrialMaterial {
     proposalNumber: UInt8 = 0,
     observeGateway: ((String) throws -> Void)? = nil,
     diagnosticSink: ((Data) -> Void)? = nil,
+    ikeOverlap: Bool = false,
+    rekeyProbe: NativeRekeyProbeTimers? = nil,
     _ body: (VICIMessage, VICIMessage) throws -> Void
   ) throws {
     guard proposalNumber <= 1 else { throw Failure.unsupported }
@@ -144,7 +146,11 @@ package enum NativeTrialMaterial {
       .keyValue("dpd_action", "none"),
       // Rekey five minutes before the gateway's hard lifetime (one hour on
       // THU) so long sessions survive; a rejected rekey just expires as before.
-      .keyValue("rekey_time", String(childLifetime.value > 600 ? childLifetime.value - 300 : 0)),
+      .keyValue(
+        "rekey_time",
+        String(
+          rekeyProbe.map { Int32(clamping: $0.childRekey) }
+            ?? (childLifetime.value > 600 ? childLifetime.value - 300 : 0))),
       .keyValue("rand_time", "0"),
       .keyValue("life_time", String(childLifetime.value)),
     ]
@@ -154,6 +160,9 @@ package enum NativeTrialMaterial {
           name: "leadsec_addrule", value: try privateRule(common: common, selected: selected)))
       childElements.append(.keyValue("leadsec_proposal_number", String(proposalNumber)))
     }
+    let ikeTimers = NativeIKETimers(
+      lifetime: rekeyProbe?.ikeLifetime ?? UInt32(clamping: ikeLifetime.value),
+      overlap: ikeOverlap)
     let conn = VICIMessage(elements: [
       .section(
         name: connectionName,
@@ -162,8 +171,9 @@ package enum NativeTrialMaterial {
           .keyValue("local_port", "50020"),
           .keyValue("remote_port", String(port.value)),
           .keyValue("encap", "yes"), .keyValue("keyingtries", "1"),
-          .keyValue("reauth_time", "0"), .keyValue("rekey_time", String(ikeLifetime.value)),
-          .keyValue("rand_time", "0"), .keyValue("over_time", "0"),
+          .keyValue("reauth_time", String(ikeTimers.reauth)),
+          .keyValue("rekey_time", String(ikeTimers.rekey)),
+          .keyValue("rand_time", "0"), .keyValue("over_time", String(ikeTimers.over)),
           .list("remote_addrs", [gatewayText]),
           .list("proposals", try text(ike).split(separator: ",").map(String.init)),
           .section(
