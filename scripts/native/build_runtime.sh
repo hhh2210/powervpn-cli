@@ -11,6 +11,7 @@
 #   strongSwan 6.0.7 source tree instead (the Homebrew formula uses this).
 
 set -eu
+umask 022
 
 source_tree=
 if [ "${1:-}" = --source ]; then
@@ -128,6 +129,10 @@ done
 
 if otool -L "$openssl_plugin" | grep -q "$brew_prefix"; then
 	fail "openssl plugin still links Homebrew"
+fi
+if grep -rqaF -e "$out/" "$root"; then
+	grep -rlaF -e "$out/" "$root" >&2
+	fail "these files name the build directory, so every build would differ"
 fi
 for artifact in libexec/ipsec/charon lib/ipsec/libcharon.0.dylib \
 	lib/ipsec/plugins/libstrongswan-kernel-libipsec.so lib/ipsec/plugins/libstrongswan-vici.so; do

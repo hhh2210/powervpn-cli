@@ -126,6 +126,77 @@ import Testing
     #expect(payload.matchesInstalled(home: home) == false)
   }
 
+  /// A build of the runtime: what `build_runtime.sh` stages, packed by the
+  /// script it uses. `reversed` creates the files in another order and `date`
+  /// sets their times, as another build would.
+  private func buildRuntime(
+    in root: URL, archive: String, reversed: Bool = false, date: Date = Date(),
+    change: (URL) throws -> Void = { _ in }
+  ) throws {
+    let tree = root.appendingPathComponent("build-\(UUID().uuidString)")
+    let files = ["libexec/ipsec/charon", "lib/ipsec/libcharon.0.dylib", "share/SOURCE"]
+    for file in reversed ? files.reversed() : files {
+      let url = tree.appendingPathComponent(file)
+      try FileManager.default.createDirectory(
+        at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+      try Data(file.utf8).write(to: url)
+      try FileManager.default.setAttributes(
+        [.posixPermissions: 0o755, .modificationDate: date], ofItemAtPath: url.path)
+    }
+    try FileManager.default.createSymbolicLink(
+      atPath: tree.path + "/lib/ipsec/libcharon.dylib", withDestinationPath: "libcharon.0.dylib")
+    try change(tree)
+    let script = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .appendingPathComponent("../../scripts/native/pack_runtime.sh").standardizedFileURL.path
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/bin/sh")
+    process.arguments = [script, tree.path, archive]
+    try process.run()
+    process.waitUntilExit()
+    #expect(process.terminationStatus == 0)
+  }
+
+  @Test func anUpgradeAsksForAReinstallOnlyWhenTheBackendChanged() throws {
+    let root = try temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let old = NativeBundledPayload(
+      directory: try makeKeg(in: root.appendingPathComponent("old")).payload)
+    try buildRuntime(in: root, archive: old.runtimeArchive, date: Date(timeIntervalSince1970: 1e9))
+    let home = root.appendingPathComponent("home").path
+    try install(old, into: home)
+    let new = NativeBundledPayload(
+      directory: try makeKeg(in: root.appendingPathComponent("new")).payload)
+
+    // The next release built the same backend, later and in another directory.
+    try buildRuntime(in: root, archive: new.runtimeArchive, reversed: true)
+    #expect(new.matchesInstalled(home: home) == true)
+
+    let files = FileManager.default
+    let library = "/lib/ipsec/libcharon.0.dylib"
+    let link = "/lib/ipsec/libcharon.dylib"
+    let changes: [(String, (URL) throws -> Void)] = [
+      ("contents", { try Data("patched".utf8).write(to: URL(fileURLWithPath: $0.path + library)) }),
+      (
+        "mode",
+        { try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: $0.path + library) }
+      ),
+      (
+        "symlink",
+        {
+          try files.removeItem(atPath: $0.path + link)
+          try files.createSymbolicLink(
+            atPath: $0.path + link, withDestinationPath: "libcharon.1.dylib")
+        }
+      ),
+      ("added", { try Data().write(to: $0.appendingPathComponent("lib/ipsec/new.so")) }),
+      ("removed", { try files.removeItem(atPath: $0.path + "/share/SOURCE") }),
+    ]
+    for (kind, change) in changes {
+      try buildRuntime(in: root, archive: new.runtimeArchive, change: change)
+      #expect(new.matchesInstalled(home: home) == false, "\(kind)")
+    }
+  }
+
   @Test func installRequiresSudoAndPassesOnlyThePayloadAndOwner() throws {
     let root = try temporaryDirectory()
     defer { try? FileManager.default.removeItem(at: root) }

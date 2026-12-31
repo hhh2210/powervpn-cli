@@ -111,6 +111,11 @@ jobs:
             exit 1
           fi
 
+      - name: Helper does not depend on the CLI version or build directory
+        # A helper that differs asks every user for a root reinstall, which
+        # drops their session, after an upgrade that did not change it.
+        run: scripts/verify/helper_reproducible.sh
+
       - name: Static analyzer security checks (own C code)
         run: |
           set -euo pipefail

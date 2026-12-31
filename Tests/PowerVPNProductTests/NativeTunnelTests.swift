@@ -1,8 +1,8 @@
 import Foundation
 import Testing
 
-@testable import PowerVPNCLI
 @testable import PowerVPNBackend
+@testable import PowerVPNCLI
 @testable import PowerVPNCore
 @testable import PowerVPNPortal
 @testable import PowerVPNProduct
