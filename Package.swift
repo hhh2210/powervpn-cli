@@ -41,7 +41,16 @@ let package = Package(
     .executableTarget(
       name: "PowerVPNNativeTrial",
       dependencies: ["PowerVPNCore", "PowerVPNPortal", "PowerVPNProduct"]),
-    .executableTarget(name: "PowerVPNNativeHelper", dependencies: ["PowerVPNCore"]),
+    // Only this code ends up in the root helper. A change here, and only here,
+    // makes users reinstall the native backend with sudo.
+    .target(name: "PowerVPNBackend"),
+    .executableTarget(
+      name: "PowerVPNNativeHelper",
+      dependencies: ["PowerVPNBackend"],
+      // No debug map: it names the build directory, which Homebrew picks at
+      // random, and the same sources must give the same helper.
+      linkerSettings: [.unsafeFlags(["-Xlinker", "-S"])]
+    ),
     .target(
       name: "CPortalCurl",
       cSettings: hardenedC,
@@ -52,7 +61,7 @@ let package = Package(
       cSettings: hardenedC,
       linkerSettings: [.linkedFramework("Security")]
     ),
-    .target(name: "PowerVPNCore", dependencies: ["CPowerVPNXPCSession"]),
+    .target(name: "PowerVPNCore", dependencies: ["CPowerVPNXPCSession", "PowerVPNBackend"]),
     .target(name: "PowerVPNPortal", dependencies: ["CPortalCurl"]),
     .target(
       name: "PowerVPNProduct",
@@ -69,7 +78,7 @@ let package = Package(
     ),
     .testTarget(
       name: "PowerVPNCoreTests",
-      dependencies: ["PowerVPNCore"]
+      dependencies: ["PowerVPNBackend", "PowerVPNCore"]
     ),
     .testTarget(
       name: "PowerVPNPortalTests",
@@ -77,7 +86,9 @@ let package = Package(
     ),
     .testTarget(
       name: "PowerVPNProductTests",
-      dependencies: ["PowerVPNCore", "PowerVPNPortal", "PowerVPNProduct", "PowerVPNCLI"]
+      dependencies: [
+        "PowerVPNBackend", "PowerVPNCore", "PowerVPNPortal", "PowerVPNProduct", "PowerVPNCLI",
+      ]
     ),
     .testTarget(
       name: "PowerVPNTLSEvidenceTests",

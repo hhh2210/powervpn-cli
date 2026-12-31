@@ -1,6 +1,6 @@
 import Darwin
 import Foundation
-import PowerVPNCore
+import PowerVPNBackend
 
 func serveVICI(owner: uid_t) {
   let path = NativeHelperPaths.vici

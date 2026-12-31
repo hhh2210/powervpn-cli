@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 
+@testable import PowerVPNBackend
 @testable import PowerVPNCore
 
 @Suite struct VICIPacketTests {

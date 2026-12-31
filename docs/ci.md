@@ -39,6 +39,8 @@ CI 覆盖四件事：构建与全量测试、格式、密钥扫描、release 构
   `scripts/hermetic_swift_test.sh --no-parallel`（约 1 分钟）；
   `.build` cache 按 source SHA、toolchain、runner OS/arch 与 package
   manifest 精确隔离，只允许同一提交重跑复用。
+  `scripts/verify/helper_reproducible.sh` 用两个版本号在两个目录里各构建一次 root helper，必须逐字节相同；
+  不同就意味着每次升级都要用户重装后台并断线，见 [development.md](development.md)。
 - **format**：`xcrun swift-format lint --strict --recursive Sources Tests`，
   与仓库 checkpoint 脚本同一条命令，无豁免文件。
 - **secrets**（ubuntu）：先跑 `scripts/verify_no_secrets.sh` 的禁路径
