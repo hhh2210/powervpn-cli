@@ -365,16 +365,16 @@ private func runUserProductSSH(
   }
 
   let sessionID = UUID().uuidString.lowercased()
-  try dependencies.stateStore.save(
-    UserProductSessionState(
-      sessionID: sessionID,
-      target: target.key,
-      controlPath: dependencies.stateStore.directory
-        .appendingPathComponent("ephemeral-\(sessionID).sock").path,
-      phase: .connecting,
-      backend: try dependencies.loadConfiguration().backend
-    )
+  var initial = UserProductSessionState(
+    sessionID: sessionID,
+    target: target.key,
+    controlPath: dependencies.stateStore.directory
+      .appendingPathComponent("ephemeral-\(sessionID).sock").path,
+    phase: .connecting,
+    backend: try dependencies.loadConfiguration().backend
   )
+  initial.proxyStarted = false
+  try dependencies.stateStore.save(initial)
   let result = dependencies.processRunner.run(
     executable: "/usr/bin/ssh",
     arguments: UserProductSSHArguments.ephemeral(
@@ -390,8 +390,18 @@ private func runUserProductSSH(
     _ = try dependencies.stateStore.remove(sessionID: sessionID)
     return .failure("PowerVPN: could not start /usr/bin/ssh.", exitCode: 70)
   }
+  var proxyNeverStarted = false
   _ = try dependencies.stateStore.update(sessionID: sessionID) {
-    if $0.phase == .connecting { $0.phase = .disconnecting }
+    guard $0.phase == .connecting else { return }
+    $0.phase = .disconnecting
+    proxyNeverStarted = $0.proxyStarted == false
+  }
+  if proxyNeverStarted {
+    // A configuration error or an early Ctrl-C ended ssh first. A proxy that
+    // starts only now sees the phase and refuses.
+    _ = try dependencies.stateStore.remove(sessionID: sessionID)
+    return UserProductCommandResult(
+      standardOutput: "", standardError: "", exitCode: result.exitCode)
   }
   if let final = await waitForSessionReceipt(sessionID: sessionID, dependencies: dependencies) {
     if final.cleanupVerified == true {
@@ -984,6 +994,16 @@ private func runInternalProductProxy(
   let target = try resolveUserProductTarget(arguments[1], dependencies: dependencies)
   guard target.host == arguments[2], port == 22 else {
     return .failure("PowerVPN: SSH destination does not match the configured target.", exitCode: 70)
+  }
+  if let sessionID {
+    var abandoned = false
+    let found = try dependencies.stateStore.update(sessionID: sessionID) {
+      guard $0.proxyStarted == false else { return }
+      if $0.phase == .connecting { $0.proxyStarted = true } else { abandoned = true }
+    }
+    guard found, !abandoned else {
+      return .failure("PowerVPN: the ssh command that started this session is gone.", exitCode: 70)
+    }
   }
   let proxyArguments = [
     "proxy", "ssh",

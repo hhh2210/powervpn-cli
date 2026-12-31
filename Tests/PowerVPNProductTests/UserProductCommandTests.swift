@@ -37,6 +37,54 @@ import Testing
     #expect(result.standardError.isEmpty)
   }
 
+  /// A configuration error, or Ctrl-C before ssh starts its proxy: no receipt
+  /// will ever come, so do not wait for one while holding the command lock.
+  @Test func sshThatNeverStartedItsProxyReturnsAtOnce() async throws {
+    let directory = temporaryStateDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = UserProductSessionStateStore(directory: directory)
+    let runner = UserProductTestProcessRunner { _, _, _, _ in
+      .init(started: true, exitCode: 255, output: "")
+    }
+    let result = try await runCurrentMachineUserProductCommand(
+      ["ssh", "thu52"], dependencies: dependencies(runner: runner, store: store))
+    #expect(result.exitCode == 255)
+    #expect(result.standardError.isEmpty)
+    #expect(try store.load() == nil)
+  }
+
+  @Test func sessionProxyClaimsItsSessionAndRefusesAnAbandonedOne() async throws {
+    let directory = temporaryStateDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = UserProductSessionStateStore(directory: directory)
+    let sessionID = UUID().uuidString.lowercased()
+    var state = UserProductSessionState(
+      sessionID: sessionID, target: "thu52", controlPath: uniqueSSHSocketPath(), phase: .connecting)
+    state.proxyStarted = false
+    let trace = UserProductProxyTrace(
+      result: ProxyCommandResult(standardOutput: "", standardError: "", exitCode: 0))
+    let arguments = ["internal-session-proxy", sessionID, "thu52", "192.0.2.52", "22"]
+
+    // ssh is gone, or its session was already removed: open no tunnel.
+    let missing = try await runCurrentMachineUserProductCommand(
+      arguments, dependencies: dependencies(store: store, proxyRunner: trace.run))
+    #expect(missing.exitCode == 70)
+    state.phase = .disconnecting
+    try store.save(state)
+    let abandoned = try await runCurrentMachineUserProductCommand(
+      arguments, dependencies: dependencies(store: store, proxyRunner: trace.run))
+    #expect(abandoned.exitCode == 70)
+    #expect(trace.arguments.isEmpty)
+
+    state.phase = .connecting
+    try store.save(state)
+    let claimed = try await runCurrentMachineUserProductCommand(
+      arguments, dependencies: dependencies(store: store, proxyRunner: trace.run))
+    #expect(claimed.exitCode == 0)
+    #expect(try store.load()?.proxyStarted == true)
+    #expect(try store.load()?.phase == .disconnected)
+  }
+
   @Test func internalProxyResolvesResourceWithoutExposingItInPublicArgv() async throws {
     let trace = UserProductProxyTrace(
       result: ProxyCommandResult(standardOutput: "", standardError: "", exitCode: 0)
