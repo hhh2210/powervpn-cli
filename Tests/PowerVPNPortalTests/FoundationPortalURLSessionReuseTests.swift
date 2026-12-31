@@ -51,10 +51,7 @@ import Testing
     let cancelled = Task {
       try await transport.perform(request(.get, cancelledURL))
     }
-    for _ in 0..<10_000 where !OfflineReuseURLProtocol.state.started(cancelledPath) {
-      await Task.yield()
-    }
-    #expect(OfflineReuseURLProtocol.state.started(cancelledPath))
+    #expect(await waitUntil { OfflineReuseURLProtocol.state.started(cancelledPath) })
     if cancelledPath == "/resource" {
       cancelled.cancel()
     } else {
