@@ -1,8 +1,8 @@
-# powervpn
+# powervpn：清华 PowerVPN 的 Mac 命令行客户端
 
-**在 Mac 上用命令行连清华 LeadSec PowerVPN 后面的服务器。** 原生支持 Apple Silicon（M 系列芯片），不需要安装官方客户端，也不需要 Rosetta。
+**在 Mac 上用一条命令连清华 PowerVPN，SSH 到校内服务器。** 原生支持 Apple Silicon（M 系列芯片），不需要安装官方客户端，也不需要 Rosetta。
 
-*An unofficial, native Apple Silicon command-line client for Tsinghua's LeadSec PowerVPN: SSH to servers behind the VPN without the official macOS app. Built on strongSwan (IKEv1/IPsec).*
+*Unofficial command-line client for Tsinghua University's PowerVPN on macOS. Native on Apple Silicon, no official app needed: SSH to servers behind the VPN from a terminal, a script or a coding agent. Built on strongSwan (IKEv1/IPsec).*
 
 ```console
 $ powervpn run lab-a -- hostname
@@ -15,7 +15,7 @@ login01
 - **长时间不断线。** 从 0.3.0 起会自动续期，不会满 8 小时就断开。
 - **适合脚本和 coding agent。** 退出码原样返回，出错时最后一行写明下一步该做什么。
 
-> 这是非官方项目，和清华大学、LeadSec 没有关系。它用你自己的账号，走和官方客户端相同的登录流程，不绕过任何认证。
+> 这是非官方项目，和清华大学、PowerVPN 的厂商都没有关系。它用你自己的账号，走和官方客户端相同的登录流程，不绕过任何认证。
 
 ## 第一次使用
 
@@ -177,12 +177,26 @@ powervpn native status
 
 `native status` 显示 up to date 就完成了；否则照它的 `next:` 再执行一次第 4 步的命令。更新后台服务会断开当前连接，下次 `run` 会自动重连。
 
+从 0.3.1 起，这两步可以合成一条 `powervpn upgrade`：需要时才要 sudo 密码，断开连接之前会先问你。
+
 升级命令请写完整名字：只写 `powervpn` 时，Homebrew 可能要过一天才看到新版本。
+
+卸载：
 
 ```sh
 sudo "$(brew --prefix)/bin/powervpn" native uninstall
 brew uninstall powervpn
 ```
+
+## 常见问题
+
+**M 系列芯片的 Mac 能用吗？** 能，而且只支持 Apple Silicon。整个客户端和 strongSwan 都是原生 arm64，不需要 Rosetta。Intel Mac、Windows 和 Linux 不支持。
+
+**需要先装官方 PowerVPN 客户端吗？** 不需要，有 VPN 账号就行。
+
+**会影响 Surge 这类代理或者平时上网吗？** 不会。它不改默认路由、DNS 和系统代理，只给你配置的服务器 IP 加路由。
+
+**能用来连清华 WebVPN 或 SSLVPN 吗？** 不能，它只支持 PowerVPN 门户。
 
 ## 工作原理
 
