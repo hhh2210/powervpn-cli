@@ -32,6 +32,7 @@ struct PowerVPNCommand {
   }
 
   private static func run(_ arguments: [String]) async throws {
+    openMissingStandardDescriptors()
     let command = arguments.first ?? "status"
     let json = arguments.contains("--json")
 
@@ -44,6 +45,7 @@ struct PowerVPNCommand {
       }
     case "run", "ssh", "up", "down", "status", "doctor", "recovery", "repair", "internal-proxy",
       "internal-session-proxy":
+      if command.hasPrefix("internal-") { protectTunnelOwnerFromSignals() }
       writeUserProductCommandResult(
         try await runCurrentMachineUserProductCommand(arguments)
       )

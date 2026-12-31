@@ -12,7 +12,7 @@ import Testing
     defer { try? FileManager.default.removeItem(at: directory) }
     let store = UserProductSessionStateStore(directory: directory)
     let runner = UserProductTestProcessRunner { _, arguments, io, _ in
-      #expect(io == .inherited)
+      #expect(io == .inheritedIgnoringInterrupts)
       #expect(arguments.contains("thu52"))
       #expect(arguments.suffix(2) == ["hostname", "--version"])
       let joined = arguments.joined(separator: " ")

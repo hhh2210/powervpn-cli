@@ -4,6 +4,8 @@ import PowerVPNProduct
 
 enum UserProductProcessIO: Equatable, Sendable {
   case inherited
+  /// As `inherited`, and Ctrl-C and Ctrl-\ do not end this process while the child runs.
+  case inheritedIgnoringInterrupts
   case captured
   case discarded
   /// As `discarded`, except that standard output goes to `descriptor`, which the caller closes.
@@ -30,13 +32,18 @@ struct FoundationUserProductProcessRunner: UserProductProcessRunning {
     arguments: [String],
     io: UserProductProcessIO
   ) -> UserProductProcessResult {
-    if io == .inherited { return runInForeground(executable, arguments) }
+    if io == .inherited || io == .inheritedIgnoringInterrupts {
+      let exitCode = runForegroundProcess(
+        executable, arguments, ignoringInterrupts: io == .inheritedIgnoringInterrupts)
+      return UserProductProcessResult(
+        started: exitCode != nil, exitCode: exitCode ?? 70, output: "")
+    }
     let process = Process()
     process.executableURL = URL(fileURLWithPath: executable)
     process.arguments = arguments
     var capture: Pipe?
     switch io {
-    case .inherited:
+    case .inherited, .inheritedIgnoringInterrupts:
       break
     case .captured:
       let pipe = Pipe()
@@ -71,56 +78,6 @@ struct FoundationUserProductProcessRunner: UserProductProcessRunning {
       exitCode: exitCode,
       output: String(decoding: data.prefix(64 * 1_024), as: UTF8.self)
     )
-  }
-
-  /// Runs a child that may talk to the user: ssh, sudo or brew.
-  ///
-  /// `Process` puts its child in a process group of its own, which is not the
-  /// terminal's foreground group. The kernel stops such a child as soon as it
-  /// asks for a password or a host key, before the question is even shown. This
-  /// child stays in our group and gets our standard descriptors, nothing else.
-  private func runInForeground(
-    _ executable: String, _ arguments: [String]
-  ) -> UserProductProcessResult {
-    var actions: posix_spawn_file_actions_t?
-    var attributes: posix_spawnattr_t?
-    posix_spawn_file_actions_init(&actions)
-    posix_spawnattr_init(&attributes)
-    defer {
-      posix_spawn_file_actions_destroy(&actions)
-      posix_spawnattr_destroy(&attributes)
-    }
-    for descriptor in [STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO] {
-      posix_spawn_file_actions_addinherit_np(&actions, descriptor)
-    }
-    // As `Process` does: no other descriptor, default signal handling.
-    var defaults = sigset_t()
-    var mask = sigset_t()
-    sigfillset(&defaults)
-    sigemptyset(&mask)
-    posix_spawnattr_setsigdefault(&attributes, &defaults)
-    posix_spawnattr_setsigmask(&attributes, &mask)
-    posix_spawnattr_setflags(
-      &attributes,
-      Int16(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK))
-
-    var argv = ([executable] + arguments).map { strdup($0) }
-    argv.append(nil)
-    defer { for argument in argv { free(argument) } }
-    var child: pid_t = 0
-    guard posix_spawn(&child, executable, &actions, &attributes, argv, environ) == 0 else {
-      return UserProductProcessResult(started: false, exitCode: 70, output: "")
-    }
-    var status: Int32 = 0
-    while waitpid(child, &status, 0) < 0 {
-      guard errno == EINTR else {
-        return UserProductProcessResult(started: true, exitCode: 70, output: "")
-      }
-    }
-    // WIFSIGNALED / WEXITSTATUS, which Swift does not import.
-    let signal = status & 0x7F
-    let exitCode = signal == 0 ? (status >> 8) & 0xFF : 128 + signal
-    return UserProductProcessResult(started: true, exitCode: exitCode, output: "")
   }
 }
 

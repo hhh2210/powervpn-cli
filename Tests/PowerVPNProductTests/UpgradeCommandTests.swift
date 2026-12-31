@@ -5,10 +5,16 @@ import Testing
 @testable import PowerVPNCLI
 @testable import PowerVPNCore
 
-/// Answers `brew`, the linked CLI and `sudo` without running any of them.
+/// Answers `brew`, the new CLI and `sudo` without running any of them.
 private final class UpgradeRunner: UserProductProcessRunning, @unchecked Sendable {
+  struct Call: Equatable {
+    let executable: String
+    let arguments: [String]
+    let io: UserProductProcessIO
+  }
+
   private let lock = NSLock()
-  private var recorded: [String] = []
+  private var recorded: [Call] = []
   private var backendStatus: [Int32]
   private let brewExit: Int32
   private let version: String
@@ -22,12 +28,12 @@ private final class UpgradeRunner: UserProductProcessRunning, @unchecked Sendabl
     sudoExit = sudo
   }
 
-  var calls: [String] { lock.withLock { recorded } }
+  var calls: [Call] { lock.withLock { recorded } }
 
   func run(
     executable: String, arguments: [String], io: UserProductProcessIO
   ) -> UserProductProcessResult {
-    let call = ([executable] + arguments).joined(separator: " ")
+    let call = Call(executable: executable, arguments: arguments, io: io)
     return lock.withLock {
       recorded.append(call)
       let (code, output): (Int32, String) =
@@ -42,16 +48,23 @@ private final class UpgradeRunner: UserProductProcessRunning, @unchecked Sendabl
     }
   }
 
-  static let brew = "/opt/homebrew/bin/brew upgrade hhh2210/powervpn/powervpn"
-  static let version = "/opt/homebrew/bin/powervpn --version"
-  static let status = "/opt/homebrew/bin/powervpn native status"
-  static let sudo = "/usr/bin/sudo /opt/homebrew/bin/powervpn native install"
+  // `opt`, not `bin`: an unlinked formula leaves `bin/powervpn` missing or to
+  // another install, and sudo must not run that one.
+  static let cli = "/opt/homebrew/opt/powervpn/bin/powervpn"
+  // brew and sudo ask on the terminal, so they need `inherited`.
+  static let brew = Call(
+    executable: "/opt/homebrew/bin/brew", arguments: ["upgrade", "hhh2210/powervpn/powervpn"],
+    io: .inherited)
+  static let version = Call(executable: cli, arguments: ["--version"], io: .captured)
+  static let status = Call(executable: cli, arguments: ["native", "status"], io: .captured)
+  static let sudo = Call(
+    executable: "/usr/bin/sudo", arguments: [cli, "native", "install"], io: .inherited)
 }
 
 @Suite struct UpgradeCommandTests {
   private static let keg = NativeBundledPayload(
     directory: "/opt/homebrew/Cellar/powervpn/0.3.0/libexec/powervpn-native")
-  private static let nextInstall = "next: sudo /opt/homebrew/bin/powervpn native install\n"
+  private static let nextInstall = "next: sudo \(UpgradeRunner.cli) native install\n"
 
   /// The answers a user gives on the terminal, and what was printed.
   private final class Terminal {
@@ -62,14 +75,14 @@ private final class UpgradeRunner: UserProductProcessRunning, @unchecked Sendabl
   private func upgrade(
     _ runner: UpgradeRunner, _ arguments: [String] = ["upgrade"],
     payload: NativeBundledPayload? = keg, user: uid_t = 501, backendInstalled: Bool = true,
-    sessionLive: Bool? = false, terminal: Bool = true, answer: Bool = true,
+    terminal: Bool = true, answer: Bool = true,
     record: Terminal = Terminal()
   ) -> UserProductCommandResult {
     runUpgradeCommand(
       arguments,
       dependencies: UpgradeDependencies(
         payload: payload, effectiveUserID: user, backendInstalled: { backendInstalled },
-        sessionLive: { sessionLive }, standardInputIsTerminal: { terminal },
+        standardInputIsTerminal: { terminal },
         confirm: {
           record.questions.append($0)
           return answer
@@ -80,39 +93,31 @@ private final class UpgradeRunner: UserProductProcessRunning, @unchecked Sendabl
   @Test func anUnchangedBackendNeedsNoSudo() {
     let runner = UpgradeRunner(backendStatus: [0])
     let record = Terminal()
-    let result = upgrade(runner, sessionLive: true, record: record)
+    let result = upgrade(runner, record: record)
     #expect(result == .success("Native backend: up to date (powervpn 9.9.9)\n"))
     #expect(runner.calls == [UpgradeRunner.brew, UpgradeRunner.version, UpgradeRunner.status])
     #expect(record.questions.isEmpty)
     #expect(record.notices == ["powervpn \(powervpnVersion) -> 9.9.9"])
   }
 
-  @Test func theLatestVersionIsNotReportedAsAnUpgrade() {
+  @Test func anUnchangedVersionIsNotReportedAsAnUpgrade() {
     let record = Terminal()
     _ = upgrade(UpgradeRunner(version: powervpnVersion), record: record)
-    #expect(record.notices == ["powervpn \(powervpnVersion) is the latest version"])
+    #expect(record.notices == ["powervpn \(powervpnVersion) (unchanged)"])
   }
 
-  @Test func aChangedBackendIsInstalledWithoutAQuestionWhenNoSessionIsLive() {
-    let runner = UpgradeRunner(backendStatus: [1, 0])
-    let record = Terminal()
-    #expect(upgrade(runner, sessionLive: false, record: record).exitCode == 0)
-    #expect(runner.calls.suffix(2) == [UpgradeRunner.sudo, UpgradeRunner.status])
-    #expect(record.questions.isEmpty)
-  }
-
-  /// A helper that does not answer may still hold a session, so it asks too.
-  @Test(arguments: [true, nil] as [Bool?])
-  func aLiveSessionIsDisconnectedOnlyAfterAYes(_ sessionLive: Bool?) {
+  /// It asks even when no session is up: another command could start one while
+  /// the user types the password.
+  @Test func aChangedBackendIsInstalledOnlyAfterAYes() {
     let accepted = UpgradeRunner(backendStatus: [1, 0])
     let record = Terminal()
-    #expect(upgrade(accepted, sessionLive: sessionLive, record: record).exitCode == 0)
-    #expect(accepted.calls.contains(UpgradeRunner.sudo))
+    #expect(upgrade(accepted, record: record).exitCode == 0)
+    #expect(accepted.calls.suffix(2) == [UpgradeRunner.sudo, UpgradeRunner.status])
     #expect(record.questions.count == 1)
-    #expect(record.questions.first?.contains("disconnects the current session") == true)
+    #expect(record.questions.first?.contains("disconnects any running session") == true)
 
     let declined = UpgradeRunner(backendStatus: [1])
-    let result = upgrade(declined, sessionLive: sessionLive, answer: false)
+    let result = upgrade(declined, answer: false)
     #expect(result.exitCode == 77)
     #expect(result.standardError.hasSuffix(Self.nextInstall))
     #expect(!declined.calls.contains(UpgradeRunner.sudo))
@@ -121,7 +126,7 @@ private final class UpgradeRunner: UserProductProcessRunning, @unchecked Sendabl
   @Test func yesSkipsTheQuestion() {
     let runner = UpgradeRunner(backendStatus: [1, 0])
     let record = Terminal()
-    let result = upgrade(runner, ["upgrade", "--yes"], sessionLive: true, record: record)
+    let result = upgrade(runner, ["upgrade", "--yes"], record: record)
     #expect(result.exitCode == 0)
     #expect(runner.calls.contains(UpgradeRunner.sudo))
     #expect(record.questions.isEmpty)
@@ -132,8 +137,7 @@ private final class UpgradeRunner: UserProductProcessRunning, @unchecked Sendabl
   func withoutATerminalItStopsBeforeSudo(_ arguments: [String]) {
     let runner = UpgradeRunner(backendStatus: [1])
     let record = Terminal()
-    let result = upgrade(
-      runner, arguments, sessionLive: true, terminal: false, record: record)
+    let result = upgrade(runner, arguments, terminal: false, record: record)
     #expect(result.exitCode == 77)
     #expect(result.standardError.hasSuffix(Self.nextInstall))
     #expect(!runner.calls.contains(UpgradeRunner.sudo))
@@ -184,22 +188,28 @@ private final class UpgradeRunner: UserProductProcessRunning, @unchecked Sendabl
 }
 
 @Suite struct ForegroundProcessTests {
-  private func run(_ executable: String, _ arguments: [String]) -> UserProductProcessResult {
-    FoundationUserProductProcessRunner().run(
-      executable: executable, arguments: arguments, io: .inherited)
-  }
-
   /// In a group of its own the child would be stopped at its first question on
   /// the terminal: ssh's host key and password, sudo's password.
   @Test func anInteractiveChildStaysInOurProcessGroup() {
     let sameGroup = "exit(getpgrp() == $ARGV[0] ? 0 : 1)"
-    let result = run("/usr/bin/perl", ["-e", sameGroup, "\(getpgrp())"])
-    #expect(result == UserProductProcessResult(started: true, exitCode: 0, output: ""))
+    for io in [UserProductProcessIO.inherited, .inheritedIgnoringInterrupts] {
+      let result = FoundationUserProductProcessRunner().run(
+        executable: "/usr/bin/perl", arguments: ["-e", sameGroup, "\(getpgrp())"], io: io)
+      #expect(result == UserProductProcessResult(started: true, exitCode: 0, output: ""))
+    }
   }
 
   @Test func reportsExitCodesSignalsAndAMissingExecutable() {
-    #expect(run("/bin/sh", ["-c", "exit 42"]).exitCode == 42)
-    #expect(run("/bin/sh", ["-c", "kill -TERM $$"]).exitCode == 128 + SIGTERM)
-    #expect(!run("/nonexistent/powervpn-test", []).started)
+    #expect(runForegroundProcess("/bin/sh", ["-c", "exit 42"]) == 42)
+    #expect(runForegroundProcess("/bin/sh", ["-c", "kill -TERM $$"]) == 128 + SIGTERM)
+    #expect(runForegroundProcess("/nonexistent/powervpn-test", []) == nil)
+  }
+
+  /// Ctrl-\ reaches the process that owns the tunnel too, and must clean up
+  /// like Ctrl-C instead of leaving the route, the SA and the Portal login.
+  /// Real signals are not sent here: other tests in this process change the
+  /// same signal handlers at the same time.
+  @Test func ctrlBackslashIsATunnelOwnerSignal() {
+    #expect(Set(tunnelOwnerSignals) == [SIGHUP, SIGINT, SIGQUIT, SIGTERM])
   }
 }

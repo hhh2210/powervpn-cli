@@ -25,8 +25,8 @@ func printCLIUsage() {
       sudo powervpn native install | uninstall
                              Install or remove the native backend (Homebrew installs)
       upgrade [--yes]        Upgrade a Homebrew install; uses sudo only when the
-                             native backend changed, and asks before it
-                             disconnects a session (--yes: do not ask)
+                             native backend changed, and asks first because that
+                             disconnects sessions (--yes: do not ask)
       --version              Print the powervpn version
       debug help             Show development and compatibility commands
 

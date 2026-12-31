@@ -383,7 +383,8 @@ private func runUserProductSSH(
       sessionID: sessionID,
       remoteCommand: remoteCommand
     ),
-    io: .inherited
+    // The proxy cleans up after Ctrl-C; stay to report its receipt.
+    io: .inheritedIgnoringInterrupts
   )
   guard result.started else {
     _ = try dependencies.stateStore.remove(sessionID: sessionID)
