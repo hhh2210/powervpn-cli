@@ -97,6 +97,8 @@ struct PowerVPNCommand {
       }
     case "native":
       writeUserProductCommandResult(runNativeCommand(arguments))
+    case "upgrade":
+      writeUserProductCommandResult(runUpgradeCommand(arguments))
     case "--version", "version":
       guard arguments.count == 1 else {
         throw CLIError.invalidArguments("usage: powervpn --version")

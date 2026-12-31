@@ -20,6 +20,14 @@ package struct NativeBundledPayload: Equatable, Sendable {
   package var helper: String { directory + "/powervpn-native-helper" }
   package var runtimeArchive: String { directory + "/runtime.tar" }
 
+  /// `/opt/homebrew` for `/opt/homebrew/Cellar/powervpn/<version>/libexec/powervpn-native`;
+  /// nil when the payload is not in a Homebrew Cellar.
+  package var homebrewPrefix: String? {
+    let parts = directory.split(separator: "/", omittingEmptySubsequences: false)
+    guard parts.count > 5, parts[parts.count - 5] == "Cellar" else { return nil }
+    return parts.dropLast(5).joined(separator: "/")
+  }
+
   /// Files `install` and `status` need; `uninstall` needs only its script.
   package var installFiles: [String] { [installScript, helper, runtimeArchive] }
   package var installFilesPresent: Bool {
