@@ -196,8 +196,7 @@ import Testing
     let body = try #require(request.requestBody)
     let cookie = try #require(request.cookieHeader)
     let task = Task { try await transport.perform(request) }
-    for _ in 0..<1_000 where !driver.started { await Task.yield() }
-    #expect(driver.started)
+    #expect(await waitUntil { driver.started })
 
     task.cancel()
     await expectCurlError(.cancelled) { try await task.value }
@@ -212,8 +211,7 @@ import Testing
     let transport = try CurlPortalTransport(allowedOrigin: origin, driver: driver)
     let request = try factoryPasswordRequest()
     let task = Task { try await transport.perform(request) }
-    for _ in 0..<1_000 where !driver.started { await Task.yield() }
-    #expect(driver.started)
+    #expect(await waitUntil { driver.started })
 
     transport.cancel()
     await expectCurlError(.cancelled) { try await task.value }

@@ -136,7 +136,7 @@ import Testing
     let task = Task {
       try await transport(session: session).perform(makeRequest(.get, url: url))
     }
-    for _ in 0..<100 where session.openCount == 0 { await Task.yield() }
+    #expect(await waitUntil { session.openCount > 0 })
     task.cancel()
 
     do {
