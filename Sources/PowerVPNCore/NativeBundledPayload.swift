@@ -2,7 +2,7 @@ import CryptoKit
 import Darwin
 import Foundation
 
-package let powervpnVersion = "0.3.0"
+package let powervpnVersion = "0.3.1"
 
 /// What a Homebrew keg ships beside the CLI, in `<prefix>/libexec/powervpn-native`.
 ///
@@ -19,6 +19,14 @@ package struct NativeBundledPayload: Equatable, Sendable {
   package var uninstallScript: String { directory + "/uninstall.sh" }
   package var helper: String { directory + "/powervpn-native-helper" }
   package var runtimeArchive: String { directory + "/runtime.tar" }
+
+  /// `/opt/homebrew` for `/opt/homebrew/Cellar/powervpn/<version>/libexec/powervpn-native`;
+  /// nil when the payload is not in a Homebrew Cellar.
+  package var homebrewPrefix: String? {
+    let parts = directory.split(separator: "/", omittingEmptySubsequences: false)
+    guard parts.count > 5, parts[parts.count - 5] == "Cellar" else { return nil }
+    return parts.dropLast(5).joined(separator: "/")
+  }
 
   /// Files `install` and `status` need; `uninstall` needs only its script.
   package var installFiles: [String] { [installScript, helper, runtimeArchive] }

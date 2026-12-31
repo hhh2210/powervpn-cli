@@ -38,6 +38,10 @@ struct UserProductSessionState: Codable, Equatable, Sendable {
   /// True when the owning proxy ends the session by itself once its tunnel is
   /// gone. Absent in records written by a version without that watchdog.
   var tunnelWatchdog: Bool?
+  /// `powervpn ssh` saves false, and the proxy ssh starts sets it to true before
+  /// it does anything else. Still false when ssh is gone: there is no tunnel and
+  /// no receipt to wait for. Absent for sessions of `up` and `run`.
+  var proxyStarted: Bool?
 
   init(
     sessionID: String,

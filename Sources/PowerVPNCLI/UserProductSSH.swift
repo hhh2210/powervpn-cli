@@ -4,6 +4,8 @@ import PowerVPNProduct
 
 enum UserProductProcessIO: Equatable, Sendable {
   case inherited
+  /// As `inherited`, and Ctrl-C and Ctrl-\ do not end this process while the child runs.
+  case inheritedIgnoringInterrupts
   case captured
   case discarded
   /// As `discarded`, except that standard output goes to `descriptor`, which the caller closes.
@@ -30,15 +32,19 @@ struct FoundationUserProductProcessRunner: UserProductProcessRunning {
     arguments: [String],
     io: UserProductProcessIO
   ) -> UserProductProcessResult {
+    if io == .inherited || io == .inheritedIgnoringInterrupts {
+      let exitCode = runForegroundProcess(
+        executable, arguments, ignoringInterrupts: io == .inheritedIgnoringInterrupts)
+      return UserProductProcessResult(
+        started: exitCode != nil, exitCode: exitCode ?? 70, output: "")
+    }
     let process = Process()
     process.executableURL = URL(fileURLWithPath: executable)
     process.arguments = arguments
     var capture: Pipe?
     switch io {
-    case .inherited:
-      process.standardInput = FileHandle.standardInput
-      process.standardOutput = FileHandle.standardOutput
-      process.standardError = FileHandle.standardError
+    case .inherited, .inheritedIgnoringInterrupts:
+      break
     case .captured:
       let pipe = Pipe()
       capture = pipe
