@@ -280,13 +280,3 @@ private final class ConcurrentSnapshotBorrowState: @unchecked Sendable {
 
   var events: [Event] { lock.withLock { recorded } }
 }
-
-private func waitUntil(
-  _ predicate: () -> Bool
-) async -> Bool {
-  for _ in 0..<10_000 {
-    if predicate() { return true }
-    await Task.yield()
-  }
-  return predicate()
-}

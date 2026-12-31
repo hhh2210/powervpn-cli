@@ -121,7 +121,7 @@ import Testing
         }
       }
     }
-    let borrowDidEnter = await waitForContext { state.contains(.borrowEntered) }
+    let borrowDidEnter = await waitUntil { state.contains(.borrowEntered) }
     #expect(borrowDidEnter)
     let erase = Task {
       await onDedicatedThread {
@@ -130,7 +130,7 @@ import Testing
         state.append(.eraseFinished)
       }
     }
-    let eraseDidStart = await waitForContext { state.contains(.eraseStarted) }
+    let eraseDidStart = await waitUntil { state.contains(.eraseStarted) }
     #expect(eraseDidStart)
 
     releaseBorrow.signal()
@@ -248,14 +248,4 @@ private final class ConcurrentContextBorrowState: @unchecked Sendable {
   func append(_ event: Event) { lock.withLock { recorded.append(event) } }
   func contains(_ event: Event) -> Bool { lock.withLock { recorded.contains(event) } }
   var events: [Event] { lock.withLock { recorded } }
-}
-
-private func waitForContext(
-  _ predicate: () -> Bool
-) async -> Bool {
-  for _ in 0..<10_000 {
-    if predicate() { return true }
-    await Task.yield()
-  }
-  return predicate()
 }

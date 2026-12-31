@@ -19,15 +19,7 @@ import Testing
       await workflow.run(credentials: credentials, platformSerial: serial)
     }
 
-    var entered = false
-    for _ in 0..<10_000 {
-      if await sleeper.hasEntered() {
-        entered = true
-        break
-      }
-      await Task.yield()
-    }
-    #expect(entered)
+    #expect(await waitUntil { await sleeper.hasEntered() })
     task.cancel()
     let report = await task.value
 
