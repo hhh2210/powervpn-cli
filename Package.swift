@@ -47,9 +47,10 @@ let package = Package(
     .executableTarget(
       name: "PowerVPNNativeHelper",
       dependencies: ["PowerVPNBackend"],
-      // No debug map: it names the build directory, which Homebrew picks at
-      // random, and the same sources must give the same helper.
-      linkerSettings: [.unsafeFlags(["-Xlinker", "-S"])]
+      // No debug map in releases: it names the build directory, which Homebrew
+      // picks at random, and the same sources must give the same helper. Debug
+      // builds keep it, so that lldb and atos find source lines.
+      linkerSettings: [.unsafeFlags(["-Xlinker", "-S"], .when(configuration: .release))]
     ),
     .target(
       name: "CPortalCurl",
