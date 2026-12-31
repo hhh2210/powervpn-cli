@@ -1,6 +1,6 @@
 import Darwin
 import Foundation
-import PowerVPNCore
+import PowerVPNBackend
 
 // Root LaunchDaemon for the native backend.
 //

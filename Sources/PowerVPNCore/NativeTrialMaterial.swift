@@ -6,7 +6,7 @@ import Foundation
 /// Payloads never leave this process except over the selected Unix socket.
 package enum NativeTrialMaterial {
   /// Name of the single child the generated connection carries.
-  package static let childName = "selected-resource"
+  package static let childName = NativeVICIAllowlist.childName
   package enum Failure: Error {
     case incomplete, unsupported, targetOutsideResource, gatewayMatchesTarget
   }

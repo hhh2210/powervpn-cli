@@ -92,11 +92,14 @@ if printf 'int main(void){return 0;}' | cc -x c -ftyped-memory-operations -o /de
 fi
 
 rm -rf "$build" "$stage"
+# OpenSSL's macros record __FILE__. Homebrew builds in a random directory, and the
+# same sources must give the same runtime (see pack_runtime.sh).
+paths="-ffile-prefix-map=$src=strongswan -ffile-prefix-map=$build=build"
 mkdir -p "$build"
 cd "$build"
 PKG_CONFIG_PATH="$openssl_prefix/lib/pkgconfig" \
 	PYTHON=/usr/bin/python3 \
-	CFLAGS="-arch arm64 -O2 -Wno-address-of-packed-member $hardening" \
+	CFLAGS="-arch arm64 -O2 -Wno-address-of-packed-member $paths $hardening" \
 	LDFLAGS="-L$openssl_prefix/lib -Wl,-headerpad_max_install_names" \
 	CPPFLAGS="-I$openssl_prefix/include" \
 	"$src/configure" --quiet --prefix="$PREFIX" --with-piddir="$PIDDIR" \
@@ -154,6 +157,6 @@ chmod 644 "$root/share/powervpn-patches.txt"
 
 (cd "$root" && find . -type f | sort | xargs shasum -a 256) > "$out/runtime.sha256"
 # The Homebrew keg ships this tar, so Homebrew never relocates the Mach-O files.
-tar -c -f "$out/runtime.tar" -C "$root" --no-acls --no-xattrs --no-mac-metadata .
+"$repo_root/scripts/native/pack_runtime.sh" "$root" "$out/runtime.tar"
 (cd "$patch_dir" && shasum -a 256 000[1-6]-*.patch) > "$out/patches.txt"
 echo "build_runtime: staged $root"

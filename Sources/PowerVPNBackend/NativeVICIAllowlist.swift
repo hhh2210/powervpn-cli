@@ -4,6 +4,9 @@ import Foundation
 /// In particular, allowing `load-conn` does not allow certificate files, updown
 /// scripts, pools, or future strongSwan options by accident.
 public enum NativeVICIAllowlist {
+  /// Name of the single child a connection carries.
+  package static let childName = "selected-resource"
+
   public static let commands: Set<String> = [
     "version", "load-shared", "unload-shared", "load-conn", "unload-conn", "get-conns",
     "initiate", "terminate", "list-sas", "get-shared",
@@ -55,7 +58,7 @@ public enum NativeVICIAllowlist {
         let timeout = value(fields, "timeout").flatMap(Int.init), (1...20_000).contains(timeout)
       else { return false }
       if request.command == "initiate" {
-        return value(fields, "child").map { $0 == NativeTrialMaterial.childName } ?? true
+        return value(fields, "child").map { $0 == childName } ?? true
       }
       return value(fields, "force") == "yes"
     case "load-shared":
@@ -94,8 +97,8 @@ public enum NativeVICIAllowlist {
       nativeRoutableHost(address),
       permitsAuth(section(fields, "local")), permitsAuth(section(fields, "remote")),
       let children = section(fields, "children"), children.count == 1,
-      case .section(let childName, let child) = children[0],
-      childName == NativeTrialMaterial.childName
+      case .section(let name, let child) = children[0],
+      name == childName
     else { return false }
     return shape(
       child,

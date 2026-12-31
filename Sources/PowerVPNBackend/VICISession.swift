@@ -232,7 +232,7 @@ package struct VICIInterruptHandle: @unchecked Sendable {
 }
 
 extension VICIMessage {
-  var topLevelNames: [String] {
+  package var topLevelNames: [String] {
     elements.map(\.name)
   }
 
@@ -245,7 +245,7 @@ extension VICIMessage {
     return nil
   }
 
-  func containsTopLevelSection(named name: String) -> Bool {
+  package func containsTopLevelSection(named name: String) -> Bool {
     elements.contains { element in
       if case .section(let sectionName, _) = element {
         return sectionName == name

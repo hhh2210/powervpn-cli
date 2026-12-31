@@ -1,5 +1,6 @@
 import Testing
 
+@testable import PowerVPNBackend
 @testable import PowerVPNCore
 
 private func staticField(
